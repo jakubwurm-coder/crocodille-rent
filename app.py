@@ -340,5 +340,67 @@ except Exception:
     pass
 
 
+
+# Internal cost register; source data is private Render configuration, never Git.
+@app.route("/admin/costs")
+def admin_costs():
+    import json
+    from decimal import Decimal
+    from flask import render_template_string, make_response
+    from contextlib import closing
+    if not core.require_admin():
+        return core.redirect(core.url_for("client_login", next="/admin/costs"))
+    raw = os.environ.get("VEHICLE_COSTS_IMPORT_2026_V1", "")
+    with closing(db_storage._connect()) as conn:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""CREATE TABLE IF NOT EXISTS internal_vehicle_costs (
+                    id TEXT PRIMARY KEY, invoice TEXT NOT NULL, date DATE NOT NULL,
+                    spz TEXT NOT NULL, supplier TEXT NOT NULL, description TEXT NOT NULL,
+                    halere BIGINT NOT NULL CHECK (halere >= 0))""")
+                if raw:
+                    for item in json.loads(raw):
+                        cur.execute("""INSERT INTO internal_vehicle_costs
+                            (id, invoice, date, spz, supplier, description, halere)
+                            VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING""",
+                            tuple(item[k] for k in ("id","invoice","date","spz","supplier","description","halere")))
+                cur.execute("SELECT invoice,date,spz,supplier,description,halere FROM internal_vehicle_costs ORDER BY date,invoice,id")
+                rows = cur.fetchall()
+    normalize = lambda value: re.sub(r"\\s+", "", str(value or "")).upper()
+    selected = normalize(request.args.get("spz"))
+    month = request.args.get("month", "")
+    plates = sorted({row[2] for row in rows})
+    months = sorted({row[1].strftime("%Y-%m") for row in rows})
+    filtered = [row for row in rows if (not selected or row[2] == selected) and (not month or row[1].strftime("%Y-%m") == month)]
+    totals = {}
+    monthly = {}
+    for row in filtered:
+        totals[row[2]] = totals.get(row[2], 0) + row[5]
+        key = row[1].strftime("%Y-%m")
+        monthly[key] = monthly.get(key, 0) + row[5]
+    def money(value):
+        return f"{Decimal(value)/100:,.2f}".replace(",", " ").replace(".", ",") + " Kč"
+    response = make_response(render_template_string("""
+    {% extends 'base.html' %}
+    {% block content %}
+    <header class="topbar"><div><div class="brand">CROCODILLE <span>RENT</span></div>
+    <h1>Interní náklady vozidel</h1><p>Ověřené přiřazené fakturované položky bez DPH. Sporné položky nejsou zahrnuty.</p></div>
+    <a class="btn" href="/admin">Administrace</a></header>
+    <section class="admin-panel">
+    <form method="get" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+    <label>Vozidlo <select name="spz"><option value="">Všechna</option>{% for p in plates %}<option value="{{ p }}" {% if p == selected %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+    <label>Měsíc <select name="month"><option value="">Všechny</option>{% for m in months %}<option value="{{ m }}" {% if m == month %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+    <button class="btn small" type="submit">Filtrovat</button><a href="/admin/costs">Zrušit filtr</a></form></section>
+    <section class="dashboard-grid"><div class="dashboard-card"><span>Celkem bez DPH</span><strong>{{ money(total) }}</strong></div><div class="dashboard-card"><span>Položky</span><strong>{{ rows|length }}</strong></div></section>
+    <section class="admin-panel"><h2>Podle SPZ</h2>{% for p, v in totals %}<p><a href="{{ url_for('admin_costs', spz=p, month=month) }}">{{ p }}</a> — <strong>{{ money(v) }}</strong></p>{% endfor %}
+    <h2>Měsíční součty</h2>{% for m, v in monthly %}<p>{{ m }} — {{ money(v) }}</p>{% endfor %}</section>
+    <section class="admin-panel"><h2>Rozpis faktur</h2><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr>{% for h in ['Datum','Faktura','SPZ','Dodavatel','Položka','Bez DPH'] %}<th style="padding:10px;text-align:left">{{ h }}</th>{% endfor %}</tr></thead><tbody>
+    {% for r in rows %}<tr style="border-top:1px solid var(--line)"><td style="padding:8px">{{ r[1].strftime('%d.%m.%Y') }}</td><td>{{ r[0] }}</td><td>{{ r[2] }}</td><td>{{ r[3] }}</td><td>{{ r[4] }}</td><td style="text-align:right;white-space:nowrap">{{ money(r[5]) }}</td></tr>{% endfor %}
+    </tbody></table></div></section>{% endblock %}
+    """, rows=filtered, plates=plates, months=months, selected=selected, month=month,
+    totals=sorted(totals.items(),key=lambda x:-x[1]), monthly=sorted(monthly.items()), total=sum(totals.values()), money=money))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
