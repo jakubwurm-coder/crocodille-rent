@@ -99,10 +99,10 @@
   </form>
 
   <div class="admin-doc-list">
-    {% for s in v.get('service_records', []) %}
+    {% for s in combined_service_history(v) %}
       <div class="admin-doc-item">
         <div><strong>{{ s.title }}</strong><span>{{ s.date|czdate }}{% if s.km %} · {{ s.km|km }}{% endif %}{% if s.next_service %} · příště {{ s.next_service }}{% endif %}</span></div>
-        {% if s.id %}<form method="post" action="/admin/{{ v.id }}/service/{{ s.id }}/delete"><button class="btn small danger">Smazat</button></form>{% endif %}
+        {% if s.imported %}<small>{{ s.supplier }} · Faktura {{ s.invoice }} · datum faktury</small>{% elif s.id %}<form method="post" action="/admin/{{ v.id }}/service/{{ s.id }}/delete"><button class="btn small danger">Smazat</button></form>{% endif %}
       </div>
     {% else %}<p class="admin-help">Zatím žádné servisní úkony.</p>{% endfor %}
   </div>
