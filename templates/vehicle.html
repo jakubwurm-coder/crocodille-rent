@@ -180,15 +180,17 @@
     {% if admin_logged %}
     <section class="panel service-panel">
       <div><small class="panel-kicker">SERVIS</small><h2>Servisní historie</h2></div>
-      {% if v.service_records %}
+      {% set history = combined_service_history(v) %}
+      {% if history %}
         <div class="timeline wide-timeline pro-timeline">
-          {% for s in v.service_records %}
+          {% for s in history %}
             <article class="timeline-item">
               <div class="timeline-dot"></div>
               <div class="timeline-content">
                 {% if s.date %}<time>{{ s.date|czdate }}</time>{% endif %}
                 <strong>{{ s.title }}</strong>
                 <div class="service-meta">
+                  {% if s.imported %}<span>{{ s.supplier }} · Faktura {{ s.invoice }} · datum faktury</span>{% endif %}
                   {% if s.km %}<span>{{ s.km|km }}</span>{% endif %}
                   {% if s.next_service %}<span>Příště: {{ s.next_service }}</span>{% endif %}
                 </div>
