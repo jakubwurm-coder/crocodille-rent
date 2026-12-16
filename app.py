@@ -402,5 +402,35 @@ def admin_costs():
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
+
+@app.context_processor
+def inject_invoice_service_history():
+    def combined_service_history(vehicle):
+        import json
+        records = list(vehicle.get("service_records") or [])
+        if not core.require_admin():
+            return records
+        plate = re.sub(r"\s+", "", str(vehicle.get("spz") or "")).upper()
+        if not plate:
+            return records
+        groups = {}
+        for item in json.loads(os.environ.get("VEHICLE_COSTS_IMPORT_2026_V1") or "[]"):
+            if item["spz"] != plate:
+                continue
+            key = (item["date"], item["invoice"], item["supplier"])
+            groups.setdefault(key, []).append(item["description"])
+        for (date, invoice, supplier), descriptions in groups.items():
+            service_items = [d for d in descriptions if not d.lower().startswith(("pick-up", "dopravné", "režijní materiál", "spojovací materiál", "chemie"))]
+            if not service_items:
+                continue
+            records.append({
+                "id": "invoice-" + invoice + "-" + plate,
+                "date": date, "km": "", "next_service": "",
+                "title": "; ".join(service_items),
+                "invoice": invoice, "supplier": supplier, "imported": True,
+            })
+        return sorted(records, key=lambda x: str(x.get("date") or ""), reverse=True)
+    return {"combined_service_history": combined_service_history}
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
