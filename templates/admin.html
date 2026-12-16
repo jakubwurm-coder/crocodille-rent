@@ -3,6 +3,7 @@
 <header class="topbar">
   <div><div class="brand">CROCODILLE <span>RENT</span></div><h1>Administrace</h1><p>Správa vozidel v PostgreSQL</p></div>
   <div class="top-actions">
+    <a class="btn small" href="/admin/costs">Náklady vozidel</a>
     <form action="/admin/sync-now" method="post"><button class="btn small" type="submit">Synchronizovat nyní</button></form>
     <a class="btn small muted-btn" href="/qr">QR kódy</a>
     <a class="btn small muted-btn" href="/">Web</a>
@@ -49,6 +50,7 @@
         <div class="vehicle-admin-name">{{ v.brand or '' }} {{ v.model or v.name or '' }}</div>
       </div>
       <div class="admin-card-actions">
+        {% if v.spz %}<a class="btn small muted-btn" href="{{ url_for('admin_costs', spz=v.spz) }}">Náklady</a>{% endif %}
         {% if v.spz %}<a class="btn small muted-btn" href="/qr-code/{{ v.spz }}.svg?download=1">QR</a>{% endif %}
         <a class="btn small muted-btn" href="/v/{{ v.id }}">Karta</a>
         <a class="btn small" href="/admin/{{ v.id }}">Upravit</a>
